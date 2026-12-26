@@ -1,4 +1,4 @@
-package com.altron.ai.domain
+ package com.altron.ai.domain
 
 import com.altron.ai.core.PermissionTier
 
@@ -30,7 +30,7 @@ object FastPathIntentParser {
     private val sendEmailRegex = Regex("""(?i)^send\s+(?:an?\s+)?email\s+(?:to|for)\s+([a-zA-Z0-9 ._@]+)(?:\s+about\s+(.+))?$""")
 
     fun parse(input: String): ParsedCommand {
-        val text = input.trim()
+        val text = germanToEnglish(input.trim())
         val lower = text.lowercase()
 
         deleteRegex.find(text)?.let { match ->
@@ -106,4 +106,33 @@ object FastPathIntentParser {
 
         return ParsedCommand.GeneralConversation(text)
     }
+
+    // Übersetzt deutsche Befehle in die englischen, die der Parser schon kennt.
+    private fun germanToEnglish(input: String): String {
+        val t = input.trim().trimEnd('.', '!', '?')
+        fun find(p: String) = Regex("(?iu)$p").find(t)
+
+        find("""^(?:lösche|entferne)\s+(.+)$""")?.let { return "delete ${it.groupValues[1]}" }
+        find("""timer\s+(?:auf|für|von)?\s*(\d+)\s*(sekunde|minute|stunde)""")?.let {
+            val unit = when (it.groupValues[2].lowercase()) {
+                "sekunde" -> "seconds"
+                "minute" -> "minutes"
+                else -> "hours"
+            }
+            return "timer for ${it.groupValues[1]} $unit"
+        }
+        find("""wecker\s+(?:auf|für|um)?\s*(\d{1,2})(?:(?::|\s*uhr\s*)(\d{2}))?""")?.let {
+            val minute = it.groupValues[2].ifEmpty { "00" }
+            return "alarm at ${it.groupValues[1]}:$minute"
+        }
+        find("""lautstärke\s+(?:auf\s+)?(\d{1,3})""")?.let { return "volume to ${it.groupValues[1]}" }
+        if (find("""^(?:lauter|lautstärke (?:hoch|rauf))$""") != null) return "volume up"
+        if (find("""^(?:leiser|lautstärke (?:runter|leiser))$""") != null) return "volume down"
+        if (find("""^(?:stumm|ton aus)$""") != null) return "mute"
+        find("""^(?:öffne|starte)\s+(.+)$""")?.let { return "open ${it.groupValues[1]}" }
+        find("""^(.+?)\s+(?:öffnen|starten)$""")?.let { return "open ${it.groupValues[1]}" }
+        find("""^notiz\s*:?\s*(.+)$""")?.let { return "note ${it.groupValues[1]}" }
+        return input
+    }
 }
+
